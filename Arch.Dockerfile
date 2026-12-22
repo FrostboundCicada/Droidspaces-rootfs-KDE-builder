@@ -136,29 +136,28 @@ EOF
     rm -rf /tmp/droidspaces-start
 EOF_RUN
 
+# 兼容修复：上游 Mesa 归档按 libdisplay-info.so.3 链接，而 ALARM(aarch64)
+# 源只提供 so.4（libdisplay-info 0.4.0-1，随桌面包已装入 /usr/lib）。必须在
+# install-mesa 运行之前建立 so.3 -> so.4 符号链接，否则 install-mesa 内部的
+# 共享库依赖检查会直接中止。
+RUN if [ "$ENABLE_mesa_ARG" = "true" ]; then \
+        set -e; \
+        found=""; \
+        for d in /usr/lib /usr/lib32 /lib; do \
+            if [ -e "$d/libdisplay-info.so.4" ]; then found="$d"; break; fi; \
+        done; \
+        if [ -n "$found" ] && [ ! -e "/usr/lib/libdisplay-info.so.3" ]; then \
+            echo "--> [兼容] libdisplay-info.so.3 缺失，链接到 $found/libdisplay-info.so.4"; \
+            ln -s "$found/libdisplay-info.so.4" /usr/lib/libdisplay-info.so.3; \
+            ldconfig || true; \
+        fi; \
+    fi
+
 # 下载并安装 Mesa
 RUN if [ "$ENABLE_mesa_ARG" = "true" ]; then \
         /usr/local/sbin/install-mesa --1; \
     else \
         echo "--> [跳过] 未开启 Mesa 驱动安装"; \
-    fi
-
-# 兼容修复：上游 Mesa 归档按 libdisplay-info.so.3 链接，而 ALARM(aarch64)
-# 源只提供 so.4（libdisplay-info 0.4.0-1），pacman -F 永远查不到 so.3 提供者。
-# 当 so.3 缺失且 so.4 存在时建立兼容符号链接，避免构建中止。
-RUN if [ "$ENABLE_mesa_ARG" = "true" ]; then \
-        set -e; \
-        libdir="/usr/lib"; \
-        [ -e "$libdir/libdisplay-info.so.3" ] || { \
-            for d in /usr/lib /usr/lib32 /lib; do \
-                if [ -e "$d/libdisplay-info.so.4" ]; then libdir="$d"; break; fi; \
-            done; \
-            if [ -e "$libdir/libdisplay-info.so.4" ] && [ ! -e "$libdir/libdisplay-info.so.3" ]; then \
-                echo "--> [兼容] libdisplay-info.so.3 缺失，链接到 so.4 (ALARM 0.4.0)"; \
-                ln -s "libdisplay-info.so.4" "$libdir/libdisplay-info.so.3"; \
-                ldconfig || true; \
-            fi; \
-        }; \
     fi
 
 # 安装并配置原生 ARM64 Google Chrome；可用 -C false 跳过。
