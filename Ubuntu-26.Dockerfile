@@ -70,12 +70,18 @@ RUN apt-get update && \
     # 核心内核模块支持
     kmod tzdata tar && \
     /usr/local/sbin/install-desktop "$DESKTOP" && \
-    ############################################## Anland Wayland 支持 ################################################
+    ############################################## Wayland 预编译包支持 ################################################
     if [ "$DISPLAY_BACKEND" = "anland-wayland" ]; then \
         echo "--> [开启] 正在安装 $DESKTOP 的 Anland 包 (${ANLAND_PACKAGE_REVISION})..." && \
         ANLAND_RELEASE_REPOSITORY="$ANLAND_RELEASE_REPOSITORY" \
         /usr/local/sbin/install-anland-desktop "$DESKTOP" --1 && \
         echo "--> [开启] $DESKTOP 的 Anland 支持已安装"; \
+    elif [ "$DISPLAY_BACKEND" = "zygone-wayland" ] && { [ "$DESKTOP" = "niri" ] || [ "$DESKTOP" = "mango" ] || [ "$DESKTOP" = "denial" ]; }; then \
+        echo "--> [开启] 正在安装 $DESKTOP 的 Zygone 合成器包 (${ANLAND_PACKAGE_REVISION})..." && \
+        ANLAND_RELEASE_REPOSITORY="$ANLAND_RELEASE_REPOSITORY" \
+        ZYGONE_RELEASE_REPOSITORY="$ANLAND_RELEASE_REPOSITORY" \
+        /usr/local/sbin/install-zygone-compositor "$DESKTOP" --1 && \
+        echo "--> [开启] $DESKTOP 的 Zygone 合成器已安装"; \
     fi && \
     ######################################################################################################
     if [ "$ENABLE_srf_ARG" = "true" ]; then \
@@ -133,10 +139,15 @@ RUN /usr/local/sbin/install-droidspaces-usb-manager --user "${USERNAME}"
 # 初始化环境变量文件；桌面专属变量由对应 profile 管理。
 RUN : > /etc/environment
 
-RUN if [ "$ENABLE_mesa_ARG" = "true" ] && [ "$DISPLAY_BACKEND" = "anland-wayland" ]; then \
-        echo "MESA_LOADER_DRIVER_OVERRIDE=kgsl" >> /etc/environment; \
-        echo "GALLIUM_DRIVER=kgsl" >> /etc/environment; \
-        echo "FD_FORCE_KGSL=1" >> /etc/environment; \
+RUN if [ "$ENABLE_mesa_ARG" = "true" ]; then \
+        if [ "$DISPLAY_BACKEND" = "anland-wayland" ]; then \
+            echo "MESA_LOADER_DRIVER_OVERRIDE=kgsl" >> /etc/environment; \
+            echo "GALLIUM_DRIVER=kgsl" >> /etc/environment; \
+            echo "FD_FORCE_KGSL=1" >> /etc/environment; \
+        elif [ "$DISPLAY_BACKEND" = "zygone-wayland" ]; then \
+            echo "MESA_LOADER_DRIVER_OVERRIDE=kgsl" >> /etc/environment; \
+            echo "FD_FORCE_KGSL=1" >> /etc/environment; \
+        fi; \
     fi
 
 # 音频选择
@@ -151,7 +162,7 @@ COPY scripts/start/ /tmp/droidspaces-start/
 RUN <<'EOF_RUN'
     set -e
 
-    if [ "$ENABLE_mesa_ARG" = "true" ] && [ "$DISPLAY_BACKEND" != "anland-wayland" ] ; then
+    if [ "$ENABLE_mesa_ARG" = "true" ] && [ "$DISPLAY_BACKEND" = "x11" ] ; then
         cat <<'EOF' >> /etc/environment
 MESA_LOADER_DRIVER_OVERRIDE=kgsl
 TU_DEBUG=noconform
